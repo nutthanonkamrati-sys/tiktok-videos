@@ -9,7 +9,8 @@
   "lufs": "-14.7",
   "made": "2026-12-26 22:40",
   "posted": false,
-  "sha": "b5cca7aed4053e773f631fe5462e68b8790e9413"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  },
  {
   "slug": "vesna-vulovic",
@@ -21,7 +22,8 @@
   "lufs": "-14.5",
   "made": "2026-12-26 22:48",
   "posted": false,
-  "sha": "c8b272b01b5219a1f0a1b3e2e1d5bf6b825ded38"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  },
  {
   "slug": "harrison-okene",
@@ -33,7 +35,8 @@
   "lufs": "-14.2",
   "made": "2026-12-26 22:56",
   "posted": false,
-  "sha": "4f2dd0728c43e406c66c6415e76820049996d853"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  },
  {
   "slug": "william-rankin",
@@ -45,7 +48,8 @@
   "lufs": "-14.4",
   "made": "2026-12-26 23:04",
   "posted": false,
-  "sha": "704f7bf76fcac886833cd874ff41fbbea88664fe"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  },
  {
   "slug": "nicholas-alkemade",
@@ -57,7 +61,8 @@
   "lufs": "-14.2",
   "made": "2026-12-26 23:18",
   "posted": false,
-  "sha": "356218625799203eff27eec096c4ea9ad2a8f5df"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  },
  {
   "slug": "aloha-243",
@@ -69,7 +74,8 @@
   "lufs": "-14.9",
   "made": "2026-12-26 23:27",
   "posted": false,
-  "sha": "2b7dcd3a9f69787b87f65edc0a7ad80813a96905"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  },
  {
   "slug": "steven-callahan",
@@ -81,7 +87,8 @@
   "lufs": "-14.5",
   "made": "2026-12-26 23:36",
   "posted": false,
-  "sha": "fac04719f34bd7a63859deb474ed7c45ceffff22"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  },
  {
   "slug": "aron-ralston",
@@ -93,6 +100,7 @@
   "lufs": "-14.3",
   "made": "2026-12-26 23:45",
   "posted": false,
-  "sha": "e8600562bd6f9c1ab82efaf76924c8f26a0a307d"
+  "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
+  "export": "HQ 27 Dec, qc.py PASS"
  }
 ]
