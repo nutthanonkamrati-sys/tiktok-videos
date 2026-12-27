@@ -76,11 +76,10 @@
   "duration": 44.4,
   "lufs": "-14.9",
   "made": "2026-12-26 23:27",
-  "posted": true,
+  "posted": false,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
   "export": "visual rule v5, 27 Dec, qc.py PASS",
-  "style": "v5",
-  "posted_at": "2026-12-27 19:00"
+  "style": "v5"
  },
  {
   "slug": "steven-callahan",
@@ -104,10 +103,9 @@
   "duration": 43.9,
   "lufs": "-14.3",
   "made": "2026-12-26 23:45",
-  "posted": true,
+  "posted": false,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
-  "export": "3D v6, 27 Dec, qc.py PASS",
-  "style": "v6",
-  "posted_at": "2026-12-27 13:00"
+  "export": "3D v6 old blocky kit, 27 Dec. REDO with realistic human before posting",
+  "style": "v6"
  }
 ]
