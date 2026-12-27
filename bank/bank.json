@@ -8,10 +8,11 @@
   "duration": 44.4,
   "lufs": "-14.7",
   "made": "2026-12-26 22:40",
-  "posted": false,
+  "posted": true,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
   "export": "visual rule v5, 27 Dec, qc.py PASS",
-  "style": "v5"
+  "style": "v5",
+  "posted_at": "2026-12-27 13:00 (Metricool 487623463)"
  },
  {
   "slug": "vesna-vulovic",
@@ -69,14 +70,16 @@
   "slug": "aloha-243",
   "title": "Aloha Airlines 243",
   "file": "bank/aloha-243.mp4",
-  "caption": "Aloha Airlines Flight 243 explained: the roof tore off at 24,000 feet with 95 people on board. Could you have stayed calm? #truestory #aviation #survival #hawaii #planecrash",
+  "caption": "Aloha Airlines Flight 243 explained: the roof tore off at 24,000 feet with 95 people on board. Could you have stayed calm? #truestory #aviation #survival #hawaii #planecrash\n\nPhotos: NTSB and FAA (public domain). Route map: NASA (public domain). Drawings are illustrations.",
   "sources": "Wikipedia (Aloha Airlines Flight 243, NTSB AAR-89-03); HISTORY; The Maui News; Honolulu Star-Advertiser",
-  "duration": 44.3,
+  "duration": 44.4,
   "lufs": "-14.9",
   "made": "2026-12-26 23:27",
-  "posted": false,
+  "posted": true,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
-  "export": "HQ 27 Dec, qc.py PASS"
+  "export": "visual rule v5, 27 Dec, qc.py PASS",
+  "style": "v5",
+  "posted_at": "2026-12-27 19:00"
  },
  {
   "slug": "steven-callahan",
