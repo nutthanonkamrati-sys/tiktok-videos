@@ -58,14 +58,15 @@
   "slug": "nicholas-alkemade",
   "title": "Nicholas Alkemade",
   "file": "bank/nicholas-alkemade.mp4",
-  "caption": "Nicholas Alkemade explained: his bomber was burning and so was his parachute, so he jumped from 18,000 feet without one. What would you have done? #truestory #survival #ww2 #history #raf",
+  "caption": "Nicholas Alkemade explained: his bomber was burning and so was his parachute, so he jumped from 18,000 feet without one. What would you have done? #truestory #survival #ww2 #history #raf\n\nPhoto: RAF via IWM (public domain), another rear gunner, not Alkemade. Drawings are illustrations.",
   "sources": "RAF Museum; Smithsonian Air & Space; Wikipedia (Nicholas Alkemade); War History Online; MigFlug",
-  "duration": 45.0,
+  "duration": 45.1,
   "lufs": "-14.2",
   "made": "2026-12-26 23:18",
   "posted": false,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
-  "export": "HQ 27 Dec, qc.py PASS"
+  "export": "visual rule v5, 27 Dec, qc.py PASS",
+  "style": "v5"
  },
  {
   "slug": "aloha-243",
