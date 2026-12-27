@@ -44,14 +44,15 @@
   "slug": "william-rankin",
   "title": "William Rankin",
   "file": "bank/william-rankin.mp4",
-  "caption": "William Rankin explained: he ejected at 47,000 feet and his parachute opened inside a thunderstorm. Would you have survived 40 minutes? #truestory #survival #pilot #thunderstorm #aviation",
+  "caption": "William Rankin explained: he ejected at 47,000 feet and his parachute opened inside a thunderstorm. Would you have survived 40 minutes? #truestory #survival #pilot #thunderstorm #aviation\n\nPhotos: U.S. Navy (public domain); Rama, Wikimedia Commons (CC BY-SA 3.0 FR). Drawings are illustrations.",
   "sources": "Wikipedia (William Rankin); TIME 1959; HistoryNet; Task & Purpose",
-  "duration": 43.6,
+  "duration": 43.8,
   "lufs": "-14.4",
   "made": "2026-12-26 23:04",
   "posted": false,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
-  "export": "HQ 27 Dec, qc.py PASS"
+  "export": "visual rule v5, 27 Dec, qc.py PASS",
+  "style": "v5"
  },
  {
   "slug": "nicholas-alkemade",
