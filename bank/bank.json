@@ -8,11 +8,10 @@
   "duration": 44.4,
   "lufs": "-14.7",
   "made": "2026-12-26 22:40",
-  "posted": true,
+  "posted": false,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
   "export": "visual rule v5, 27 Dec, qc.py PASS",
-  "style": "v5",
-  "posted_at": "2026-12-27 13:00 (Metricool 487623463)"
+  "style": "v5"
  },
  {
   "slug": "vesna-vulovic",
@@ -100,13 +99,15 @@
   "slug": "aron-ralston",
   "title": "Aron Ralston",
   "file": "bank/aron-ralston.mp4",
-  "caption": "Aron Ralston explained: an 800-pound boulder pinned his arm in a canyon, and nobody knew where he was. What would you have done? #truestory #survival #127hours #hiking #utah",
+  "caption": "Aron Ralston explained: an 800-pound boulder pinned his arm in a canyon, and nobody knew where he was. What would you have done? #truestory #survival #127hours #hiking #utah\n\nPhoto: Aron Ralston, Wikimedia Commons (CC BY-SA 3.0). 3D scenes are illustrations.",
   "sources": "Wikipedia (Aron Ralston); NBC Dateline; Christian Science Monitor 2011; Outside",
-  "duration": 43.6,
+  "duration": 43.9,
   "lufs": "-14.3",
   "made": "2026-12-26 23:45",
-  "posted": false,
+  "posted": true,
   "sha": "a44304ad2ebd3d3bf8652cb56a32585a270587b5",
-  "export": "HQ 27 Dec, qc.py PASS"
+  "export": "3D v6, 27 Dec, qc.py PASS",
+  "style": "v6",
+  "posted_at": "2026-12-27 13:00"
  }
 ]
