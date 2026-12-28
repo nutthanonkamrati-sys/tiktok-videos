@@ -1,12 +1,12 @@
 # Claude's auto-render worker for Blender Local on Teeras's iPad.
 # Start: the 3-line paste + Run Script. Stop: close the app (frames already sent are kept).
-# Jobs are DRAFT releases (private to the repo owner) named job-..., each with job.blend (the built shot).
-# For each job it renders whole frames on the GPU (with the denoiser), from the last frame backwards, and uploads each
-# frame as a release asset f0000.png. Frames the cloud machine has already done (cloud_done.json) are skipped.
+# Jobs: Claude puts each built shot on the "ipad-jobs" branch (jobs/<tag>/job.blend, listed in jobs/queue.json).
+# This worker renders frames on the GPU (with the denoiser), from the last frame backwards, and saves each one to the
+# same branch as jobs/<tag>/frames/f0000.png. Frames Claude's machine already has (jobs/<tag>/cloud_done.json) are skipped.
 import bpy, os, json, time, math, ssl, urllib.request, urllib.error
 from mathutils import Matrix, Euler, Vector
 
-REPO = "nutthanonkamrati-sys/tiktok-videos"; API = "https://api.github.com/repos/" + REPO; UP = "https://uploads.github.com/repos/" + REPO
+REPO = "nutthanonkamrati-sys/tiktok-videos"; API = "https://api.github.com/repos/" + REPO
 D = os.path.expanduser("~/Documents/autorender"); os.makedirs(D, exist_ok=True)
 CTX = ssl.create_default_context(cafile=os.path.join(D, "cacert.pem"))
 KEY = open(os.path.join(D, "key.txt")).read().strip()
@@ -26,38 +26,40 @@ def call(url, data=None, method=None, ctype=None, raw=False, timeout=120):
     return b if raw else (json.loads(b) if b else None)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k): return None
-
-
-def download_asset(aid, path):
-    op = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=CTX))
-    req = urllib.request.Request(f"{API}/releases/assets/{aid}", headers={"Accept": "application/octet-stream", "User-Agent": "ipad-worker", "Authorization": "Bearer " + KEY})
+def branch_file(path, binary=False):
+    """a file on the ipad-jobs branch, straight from the API (no cache), or None if it isn't there"""
+    req = urllib.request.Request(f"{API}/contents/{path}?ref=ipad-jobs", headers={"Accept": "application/vnd.github.raw", "User-Agent": "ipad-worker", "Authorization": "Bearer " + KEY})
     try:
-        body = op.open(req, timeout=120).read(); loc = None
+        with urllib.request.urlopen(req, timeout=600, context=CTX) as f: b = f.read()
     except urllib.error.HTTPError as e:
-        if e.code not in (301, 302, 303, 307, 308): raise
-        loc = e.headers["Location"]
-    if loc:   # signed storage link: fetched WITHOUT the key
-        with urllib.request.urlopen(urllib.request.Request(loc, headers={"User-Agent": "ipad-worker"}), timeout=600, context=CTX) as f: body = f.read()
-    open(path + ".part", "wb").write(body); os.replace(path + ".part", path)
+        if e.code == 404: return None
+        raise
+    return b if binary else b.decode()
 
 
-def assets(rid):
-    out, page = {}, 1
-    while True:
-        a = call(f"{API}/releases/{rid}/assets?per_page=100&page={page}")
-        out.update({x["name"]: x for x in a})
-        if len(a) < 100: return out
-        page += 1
+def frames_there(tag):
+    try: return {x["name"] for x in call(f"{API}/contents/jobs/{tag}/frames?ref=ipad-jobs")}
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return set()
+        raise
+
+
+def put_file(path, data, msg):
+    import base64
+    call(f"{API}/contents/{path}", data=json.dumps({"message": msg, "content": base64.b64encode(data).decode(), "branch": "ipad-jobs"}).encode(), method="PUT", ctype="application/json")
 
 
 def find_job():
-    rels = sorted([r for r in call(f"{API}/releases?per_page=50") if r["tag_name"].startswith("job-")], key=lambda r: r["tag_name"])
-    for r in rels:
-        names = assets(r["id"])
-        if "done.txt" not in names and "job.blend" in names: return r, names
-    return None, None
+    q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}')
+    for tag in q.get("queue", []):
+        if tag in q.get("consumed", []) or branch_file(f"jobs/{tag}/done.txt") is not None: continue
+        return tag
+    return None
+
+
+def cloud_done(tag):
+    b = branch_file(f"jobs/{tag}/cloud_done.json")
+    return set(json.loads(b)) if b else set()
 
 
 J = {}
@@ -152,35 +154,31 @@ def apply_state(stt):
     for vl in sc.view_layers: vl.update()
 
 
-def cloud_done(names):
-    if "cloud_done.json" not in names: return set()
-    p = os.path.join(D, "cloud_done.json"); download_asset(names["cloud_done.json"]["id"], p); return set(json.load(open(p)))
-
-
 say("Worker started. Keep this app open with the screen on; close it any time to stop.")
 idle = 0
 while True:
     try:
-        rel, names = find_job()
-        if not rel:
+        tag = find_job()
+        if not tag:
             if idle % 5 == 0: say("No shots waiting. Checking every minute.")
             idle += 1; time.sleep(60); continue
-        idle = 0; tag = rel["tag_name"]; path = os.path.join(D, tag + ".blend")
-        if not os.path.exists(path): say(f"{tag}: downloading the shot ..."); download_asset(names["job.blend"]["id"], path)
+        idle = 0; path = os.path.join(D, tag + ".blend")
+        if not os.path.exists(path):
+            say(f"{tag}: downloading the shot ..."); b = branch_file(f"jobs/{tag}/job.blend", binary=True)
+            open(path + ".part", "wb").write(b); os.replace(path + ".part", path)
         load_job(path); n = len(J["states"]); times = []
         say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}")
-        skip = cloud_done(names); k = 0
+        names = frames_there(tag); skip = cloud_done(tag); k = 0
         for i in range(n - 1, -1, -1):
             if f"f{i:04d}.png" in names or i in skip: continue
             out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
             t = time.time(); bpy.ops.render.render(write_still=True, scene=J["sc"].name); times.append(time.time() - t)
-            call(f"{UP}/releases/{rel['id']}/assets?name=f{i:04d}.png", data=open(out, "rb").read(), method="POST", ctype="image/png")
+            put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
             os.remove(out); k += 1; say(f"{tag}: frame {i} done in {times[-1]:.1f} s and sent ({k} this session)")
-            if k % 10 == 0:
-                names = assets(rel["id"]); skip = cloud_done(names)
-        names = assets(rel["id"]); skip = cloud_done(names)
+            if k % 10 == 0: skip = cloud_done(tag)
+        names = frames_there(tag); skip = cloud_done(tag)
         if all(f"f{i:04d}.png" in names or i in skip for i in range(n)):
-            call(f"{UP}/releases/{rel['id']}/assets?name=done.txt", data=json.dumps({"seconds": [round(x, 2) for x in times]}).encode(), method="POST", ctype="text/plain")
+            put_file(f"jobs/{tag}/done.txt", json.dumps({"seconds": [round(x, 2) for x in times]}).encode(), f"{tag} done")
             say(f"{tag}: finished.")
             try: os.remove(path)
             except Exception: pass
