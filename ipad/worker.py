@@ -193,6 +193,7 @@ while True:
         names = frames_there(tag); skip = cloud_done(tag); k = 0
         for i in range(n - 1, -1, -1):
             if f"f{i:04d}.png" in names or i in skip: continue
+            if k > 0: load_job(path)   # a fresh copy of the scene for every frame: on this app, frames after the first one in a session showed spiky geometry
             out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
             t = time.time(); bpy.ops.render.render(write_still=True, scene=J["sc"].name); times.append(time.time() - t)
             put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
