@@ -13,8 +13,11 @@ KEY = open(os.path.join(D, "key.txt")).read().strip()
 LOG = os.path.join(D, "worker_log.txt")
 
 
+RECENT = []
+
+
 def say(m):
-    m = time.strftime("%H:%M:%S ") + m; print(m, flush=True)
+    m = time.strftime("%H:%M:%S ") + m; print(m, flush=True); RECENT.append(m); del RECENT[:-8]
     with open(LOG, "a") as f: f.write(m + "\n")
 
 
@@ -56,6 +59,38 @@ def put_file(path, data, msg, update=False):
 
 import platform
 ME = platform.machine()   # e.g. iPad15,5 or iPhone18,2: each device takes a different shot
+
+
+HB = [0]
+
+
+def heartbeat(force=False):
+    """every 5 minutes, tell Claude's machine what this device is doing (jobs/status/<device>.json), so a stuck device is seen at once"""
+    if not force and time.time() - HB[0] < 300: return
+    HB[0] = time.time()
+    try: put_file(f"jobs/status/{ME}.json", json.dumps({"device": ME, "at": time.time(), "log": RECENT}).encode(), f"status {ME}", update=True)
+    except Exception as e: print("status not sent:", e)
+
+
+def download_job(tag, path):
+    """the shot file, from GitHub's file server in 1 MB pieces; a broken connection carries on from where it stopped"""
+    size = next(x["size"] for x in call(f"{API}/contents/jobs/{tag}?ref=ipad-jobs") if x["name"] == "job.blend")
+    url = f"https://raw.githubusercontent.com/{REPO}/ipad-jobs/jobs/{tag}/job.blend"; part = path + ".part"; tries = 0
+    if os.path.exists(part) and os.path.getsize(part) > size: os.remove(part)
+    while (os.path.getsize(part) if os.path.exists(part) else 0) < size:
+        have = os.path.getsize(part) if os.path.exists(part) else 0
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "ipad-worker", "Range": f"bytes={have}-"})
+            with urllib.request.urlopen(req, timeout=60, context=CTX) as f, open(part, "ab" if f.status == 206 else "wb") as out:
+                while True:
+                    c = f.read(1 << 20)
+                    if not c: break
+                    out.write(c)
+        except Exception as e:
+            tries += 1; say(f"{tag}: download paused at {have // 1000000} of {size // 1000000} MB ({e!r}), carrying on")
+            if tries > 30: raise
+            time.sleep(5)
+    os.replace(part, path)
 
 
 def claim(tag):
@@ -184,12 +219,12 @@ while True:
     try:
         tag, helping = find_job()
         if not tag:
-            if idle % 5 == 0: say("No shots waiting. Checking every minute.")
+            if idle % 5 == 0: say("No shots waiting. Checking every minute."); heartbeat(True)
+            heartbeat()
             idle += 1; time.sleep(60); continue
         idle = 0; path = os.path.join(D, tag + ".blend")
         if not os.path.exists(path):
-            say(f"{tag}: downloading the shot ..."); b = branch_file(f"jobs/{tag}/job.blend", binary=True)
-            open(path + ".part", "wb").write(b); os.replace(path + ".part", path)
+            say(f"{tag}: downloading the shot ..."); heartbeat(True); download_job(tag, path)
         if not helping: claim(tag)
         load_job(path); n = len(J["states"]); times = []; k = 0
         say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}" + (" (helping another device)" if helping else ""))
@@ -205,6 +240,7 @@ while True:
                 put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
             os.remove(out); k += 1; say(f"{tag}: frame {i} done in {times[-1]:.1f} s and sent ({k} this session)")
             if not helping and k % 10 == 0: claim(tag)
+            heartbeat()
             if branch_file(f"jobs/{tag}/done.txt") is not None: break   # stopped from my side
         names = frames_there(tag); skip = cloud_done(tag)
         if all(f"f{i:04d}.png" in names or i in skip for i in range(n)):
