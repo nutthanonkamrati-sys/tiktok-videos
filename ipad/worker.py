@@ -44,15 +44,37 @@ def frames_there(tag):
         raise
 
 
-def put_file(path, data, msg):
+def put_file(path, data, msg, update=False):
     import base64
-    call(f"{API}/contents/{path}", data=json.dumps({"message": msg, "content": base64.b64encode(data).decode(), "branch": "ipad-jobs"}).encode(), method="PUT", ctype="application/json")
+    body = {"message": msg, "content": base64.b64encode(data).decode(), "branch": "ipad-jobs"}
+    if update:   # replacing a file needs its current version id
+        try: body["sha"] = call(f"{API}/contents/{path}?ref=ipad-jobs")["sha"]
+        except urllib.error.HTTPError as e:
+            if e.code != 404: raise
+    call(f"{API}/contents/{path}", data=json.dumps(body).encode(), method="PUT", ctype="application/json")
+
+
+import platform
+ME = platform.machine()   # e.g. iPad15,5 or iPhone18,2: each device takes a different shot
+
+
+def claim(tag):
+    """mark this shot as mine for the next few minutes (refreshed while rendering)"""
+    put_file(f"jobs/{tag}/claim.json", json.dumps({"device": ME, "at": time.time()}).encode(), f"{tag} claimed by {ME}", update=True)
+
+
+def claimed_by_other(tag):
+    b = branch_file(f"jobs/{tag}/claim.json")
+    if not b: return False
+    c = json.loads(b)
+    return c.get("device") != ME and time.time() - c.get("at", 0) < 300
 
 
 def find_job():
     q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}')
     for tag in q.get("queue", []):
         if tag in q.get("consumed", []) or branch_file(f"jobs/{tag}/done.txt") is not None: continue
+        if claimed_by_other(tag): continue   # another of your devices is on it
         return tag
     return None
 
@@ -154,7 +176,7 @@ def apply_state(stt):
     for vl in sc.view_layers: vl.update()
 
 
-say("Worker started. Keep this app open with the screen on; close it any time to stop.")
+say(f"Worker started on {ME}. Keep this app open with the screen on; close it any time to stop.")
 idle = 0
 while True:
     try:
@@ -166,7 +188,7 @@ while True:
         if not os.path.exists(path):
             say(f"{tag}: downloading the shot ..."); b = branch_file(f"jobs/{tag}/job.blend", binary=True)
             open(path + ".part", "wb").write(b); os.replace(path + ".part", path)
-        load_job(path); n = len(J["states"]); times = []
+        claim(tag); load_job(path); n = len(J["states"]); times = []
         say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}")
         names = frames_there(tag); skip = cloud_done(tag); k = 0
         for i in range(n - 1, -1, -1):
@@ -175,7 +197,7 @@ while True:
             t = time.time(); bpy.ops.render.render(write_still=True, scene=J["sc"].name); times.append(time.time() - t)
             put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
             os.remove(out); k += 1; say(f"{tag}: frame {i} done in {times[-1]:.1f} s and sent ({k} this session)")
-            if k % 10 == 0: skip = cloud_done(tag)
+            if k % 10 == 0: skip = cloud_done(tag); claim(tag)
         names = frames_there(tag); skip = cloud_done(tag)
         if all(f"f{i:04d}.png" in names or i in skip for i in range(n)):
             put_file(f"jobs/{tag}/done.txt", json.dumps({"seconds": [round(x, 2) for x in times]}).encode(), f"{tag} done")
