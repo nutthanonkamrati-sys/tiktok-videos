@@ -1,12 +1,11 @@
 # Claude's iPad test. Downloads the test scene, opens it, renders one real frame twice, prints the results.
 import bpy, os, urllib.request, time, ssl
-try:
-    import certifi; CTX = ssl.create_default_context(cafile=certifi.where())
-except Exception:
-    CTX = ssl.create_default_context()
+PEM = os.path.expanduser("~/Documents/autorender/cacert.pem")   # certificate list downloaded once with curl in the Terminal
+CTX = ssl.create_default_context(cafile=PEM) if os.path.exists(PEM) else ssl.create_default_context()
+print("certificates:", PEM if os.path.exists(PEM) else "none")
 d = os.path.expanduser("~/Documents/autorender"); os.makedirs(d, exist_ok=True); f = os.path.join(d, "iPad_test.blend")
 print("Downloading the test scene (18 MB) ..."); t = time.time()
-open(f, "wb").write(urllib.request.urlopen("https://raw.githubusercontent.com/nutthanonkamrati-sys/tiktok-videos/main/ipad/iPad_test.blend", context=CTX, timeout=300).read())
+if not os.path.exists(f): open(f, "wb").write(urllib.request.urlopen("https://raw.githubusercontent.com/nutthanonkamrati-sys/tiktok-videos/main/ipad/iPad_test.blend", context=CTX, timeout=300).read())
 print(f"Downloaded in {time.time() - t:.0f} s. Opening it ...")
 bpy.ops.wm.open_mainfile(filepath=f)
 print("Opened. Rendering: the first frame is slow while the GPU warms up, so give it a few minutes.")
