@@ -2,7 +2,7 @@
 # harmless launch check that only writes a line to a log when the app opens (to see if auto-start can work here).
 import os, bpy, time, urllib.request, ssl
 D = os.path.expanduser("~/Documents/autorender"); CTX = ssl.create_default_context(cafile=os.path.join(D, "cacert.pem"))
-src = urllib.request.urlopen("https://raw.githubusercontent.com/nutthanonkamrati-sys/tiktok-videos/b5cd96b3f047/ipad/worker.py", context=CTX).read().decode()
+src = urllib.request.urlopen("https://raw.githubusercontent.com/nutthanonkamrati-sys/tiktok-videos/0e996a2e1bea/ipad/worker.py", context=CTX).read().decode()
 S = os.path.expanduser("~/Documents/Scripts"); os.makedirs(S, exist_ok=True)
 open(os.path.join(S, "autorender.py"), "w").write(src)
 print("Saved", os.path.join(S, "autorender.py"))
