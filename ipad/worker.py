@@ -71,12 +71,14 @@ def claimed_by_other(tag):
 
 
 def find_job():
-    q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}')
+    """a shot nobody is on first; if every open shot has another device on it, help on that one (frames are shared, never done twice)"""
+    q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}'); helping = None
     for tag in q.get("queue", []):
         if tag in q.get("consumed", []) or branch_file(f"jobs/{tag}/done.txt") is not None: continue
-        if claimed_by_other(tag): continue   # another of your devices is on it
-        return tag
-    return None
+        if claimed_by_other(tag):
+            helping = helping or tag; continue
+        return tag, False
+    return (helping, True) if helping else (None, False)
 
 
 def cloud_done(tag):
@@ -180,7 +182,7 @@ say(f"Worker started on {ME}. Keep this app open with the screen on; close it an
 idle = 0
 while True:
     try:
-        tag = find_job()
+        tag, helping = find_job()
         if not tag:
             if idle % 5 == 0: say("No shots waiting. Checking every minute.")
             idle += 1; time.sleep(60); continue
@@ -188,17 +190,22 @@ while True:
         if not os.path.exists(path):
             say(f"{tag}: downloading the shot ..."); b = branch_file(f"jobs/{tag}/job.blend", binary=True)
             open(path + ".part", "wb").write(b); os.replace(path + ".part", path)
-        claim(tag); load_job(path); n = len(J["states"]); times = []
-        say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}")
-        names = frames_there(tag); skip = cloud_done(tag); k = 0
-        for i in range(n - 1, -1, -1):
-            if f"f{i:04d}.png" in names or i in skip: continue
+        if not helping: claim(tag)
+        load_job(path); n = len(J["states"]); times = []; k = 0
+        say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}" + (" (helping another device)" if helping else ""))
+        while True:
+            names = frames_there(tag); skip = cloud_done(tag)   # fresh every frame, so no frame is rendered twice by two devices
+            left = [i for i in range(n - 1, -1, -1) if f"f{i:04d}.png" not in names and i not in skip]
+            if not left: break
+            i = left[len(left) // 2] if helping else left[0]   # the first device works down from the end; a helper starts in the middle of what is left
             if k > 0: load_job(path)   # a fresh copy of the scene for every frame: on this app, frames after the first one in a session showed spiky geometry
             out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
             t = time.time(); bpy.ops.render.render(write_still=True, scene=J["sc"].name); times.append(time.time() - t)
-            put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
+            if f"f{i:04d}.png" not in frames_there(tag):
+                put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
             os.remove(out); k += 1; say(f"{tag}: frame {i} done in {times[-1]:.1f} s and sent ({k} this session)")
-            if k % 10 == 0: skip = cloud_done(tag); claim(tag)
+            if not helping and k % 10 == 0: claim(tag)
+            if branch_file(f"jobs/{tag}/done.txt") is not None: break   # stopped from my side
         names = frames_there(tag); skip = cloud_done(tag)
         if all(f"f{i:04d}.png" in names or i in skip for i in range(n)):
             put_file(f"jobs/{tag}/done.txt", json.dumps({"seconds": [round(x, 2) for x in times]}).encode(), f"{tag} done")
