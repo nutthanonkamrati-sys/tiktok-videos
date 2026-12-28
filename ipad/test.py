@@ -1,8 +1,12 @@
 # Claude's iPad test. Downloads the test scene, opens it, renders one real frame twice, prints the results.
-import bpy, os, urllib.request, time
+import bpy, os, urllib.request, time, ssl
+try:
+    import certifi; CTX = ssl.create_default_context(cafile=certifi.where())
+except Exception:
+    CTX = ssl.create_default_context()
 d = os.path.expanduser("~/Documents/autorender"); os.makedirs(d, exist_ok=True); f = os.path.join(d, "iPad_test.blend")
 print("Downloading the test scene (18 MB) ..."); t = time.time()
-urllib.request.urlretrieve("https://raw.githubusercontent.com/nutthanonkamrati-sys/tiktok-videos/main/ipad/iPad_test.blend", f)
+open(f, "wb").write(urllib.request.urlopen("https://raw.githubusercontent.com/nutthanonkamrati-sys/tiktok-videos/main/ipad/iPad_test.blend", context=CTX, timeout=300).read())
 print(f"Downloaded in {time.time() - t:.0f} s. Opening it ...")
 bpy.ops.wm.open_mainfile(filepath=f)
 print("Opened. Rendering: the first frame is slow while the GPU warms up, so give it a few minutes.")
@@ -40,7 +44,7 @@ add("GPU", gpu)
 try:
     t = time.time()
     r = urllib.request.urlopen(urllib.request.Request("https://api.github.com/repos/nutthanonkamrati-sys/tiktok-videos",
-                                                      headers={"User-Agent": "ipad-test"}), timeout=20)
+                                                      headers={"User-Agent": "ipad-test"}), timeout=20, context=CTX)
     add("Internet", f"OK ({r.status}, {time.time() - t:.1f} s)")
 except Exception as e:
     add("Internet", f"FAILED: {e}")
