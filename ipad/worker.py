@@ -122,6 +122,7 @@ def cloud_done(tag):
 
 
 J = {}
+PRM = {}   # extra settings for a job (jobs/<tag>/params.json): {"from": another job's tag to reuse its shot file, "samples": n}
 
 
 def O(n): return J["obj"].get(n)
@@ -152,7 +153,7 @@ def load_job(path):
         sc.cycles.device = "GPU"
     except Exception:
         sc.cycles.device = "CPU"
-    sc.cycles.use_denoising = True; sc.cycles.samples = J["shot"].get("samples", 8) if "samples" in J["shot"] else 8
+    sc.cycles.use_denoising = True; sc.cycles.samples = PRM.get("samples") or (J["shot"].get("samples", 8) if "samples" in J["shot"] else 8)
     im = sc.render.image_settings
     try: im.media_type = "IMAGE"
     except Exception: pass
@@ -222,9 +223,10 @@ while True:
             if idle % 5 == 0: say("No shots waiting. Checking every minute."); heartbeat(True)
             heartbeat()
             idle += 1; time.sleep(60); continue
-        idle = 0; path = os.path.join(D, tag + ".blend")
+        PRM.clear(); PRM.update(json.loads(branch_file(f"jobs/{tag}/params.json") or "{}")); src = PRM.get("from", tag)
+        idle = 0; path = os.path.join(D, src + ".blend")
         if not os.path.exists(path):
-            say(f"{tag}: downloading the shot ..."); heartbeat(True); download_job(tag, path)
+            say(f"{tag}: downloading the shot ..."); heartbeat(True); download_job(src, path)
         if not helping: claim(tag)
         load_job(path); n = len(J["states"]); times = []; k = 0
         say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}" + (" (helping another device)" if helping else ""))
