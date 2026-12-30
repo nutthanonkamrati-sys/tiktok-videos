@@ -102,14 +102,38 @@ def claimed_by_other(tag):
     b = branch_file(f"jobs/{tag}/claim.json")
     if not b: return False
     c = json.loads(b)
-    return c.get("device") != ME and time.time() - c.get("at", 0) < 300
+    return c.get("device") != ME and time.time() - c.get("at", 0) < 1200   # 20 min, so a slow device (a laptop CPU at ~3 min a frame) keeps its shot
+
+
+def taken_by_others(tag):
+    """frames another device has started and not yet sent (jobs/<tag>/taking/<device>.json, under 20 minutes old)"""
+    out = set()
+    try: items = call(f"{API}/contents/jobs/{tag}/taking?ref=ipad-jobs")
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return out
+        raise
+    for x in items:
+        if x["name"] == f"{ME}.json": continue
+        b = branch_file(f"jobs/{tag}/taking/{x['name']}")
+        try: c = json.loads(b) if b else {}
+        except Exception: c = {}
+        if c and time.time() - c.get("at", 0) < 1200: out.add(c.get("f"))
+    return out
+
+
+def take(tag, i):
+    """tell the other devices which frame this one is rendering now, so nobody starts the same frame"""
+    put_file(f"jobs/{tag}/taking/{ME}.json", json.dumps({"device": ME, "f": i, "at": time.time()}).encode(), f"{tag} {ME} on frame {i}", update=True)
+
+
+SKIP = {}   # shots whose last frames are all being rendered by other devices: look elsewhere until this time
 
 
 def find_job():
     """a shot nobody is on first; if every open shot has another device on it, help on that one (frames are shared, never done twice)"""
     q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}'); helping = None
     for tag in q.get("queue", []):
-        if tag in q.get("consumed", []) or branch_file(f"jobs/{tag}/done.txt") is not None: continue
+        if tag in q.get("consumed", []) or SKIP.get(tag, 0) > time.time() or branch_file(f"jobs/{tag}/done.txt") is not None: continue
         if claimed_by_other(tag):
             helping = helping or tag; continue
         return tag, False
@@ -231,17 +255,20 @@ while True:
         load_job(path); n = len(J["states"]); times = []; k = 0
         say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}" + (" (helping another device)" if helping else ""))
         while True:
-            names = frames_there(tag); skip = cloud_done(tag)   # fresh every frame, so no frame is rendered twice by two devices
-            left = [i for i in range(n - 1, -1, -1) if f"f{i:04d}.png" not in names and i not in skip]
-            if not left: break
+            names = frames_there(tag); skip = cloud_done(tag); busy = taken_by_others(tag)   # fresh every frame, so no frame is rendered twice by two devices
+            left = [i for i in range(n - 1, -1, -1) if f"f{i:04d}.png" not in names and i not in skip and i not in busy]
+            if not left:
+                if busy: SKIP[tag] = time.time() + 600   # the rest is in progress elsewhere: go and help on another shot
+                break
             i = left[len(left) // 2] if helping else left[0]   # the first device works down from the end; a helper starts in the middle of what is left
+            take(tag, i)
             if k > 0: load_job(path)   # a fresh copy of the scene for every frame: on this app, frames after the first one in a session showed spiky geometry
             out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
             t = time.time(); bpy.ops.render.render(write_still=True, scene=J["sc"].name); times.append(time.time() - t)
             if f"f{i:04d}.png" not in frames_there(tag):
                 put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
             os.remove(out); k += 1; say(f"{tag}: frame {i} done in {times[-1]:.1f} s and sent ({k} this session)")
-            if not helping and k % 10 == 0: claim(tag)
+            if not helping: claim(tag)   # every frame (it used to be every 10, which let a slow device's claim run out)
             heartbeat()
             if branch_file(f"jobs/{tag}/done.txt") is not None: break   # stopped from my side
         names = frames_there(tag); skip = cloud_done(tag)
