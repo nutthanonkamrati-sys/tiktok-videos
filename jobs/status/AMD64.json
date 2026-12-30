@@ -1,1 +1,1 @@
-{"device": "AMD64", "at": 1798655458.969838, "log": ["01:30:33 Worker started on AMD64. Keep this app open with the screen on; close it any time to stop.", "01:30:58 job-taca-t11-v1: downloading the shot ..."]}
+{"device": "AMD64", "at": 1798656069.619682, "log": ["01:37:47 Worker started on AMD64. Keep this app open with the screen on; close it any time to stop.", "01:38:14 job-taca-t11-v1: 69 frames, rendering on the CPU", "01:41:07 job-taca-t11-v1: frame 68 done in 165.2 s and sent (1 this session)"]}
