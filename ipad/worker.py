@@ -93,16 +93,21 @@ def download_job(tag, path):
     os.replace(part, path)
 
 
-def claim(tag):
-    """mark this shot as mine for the next few minutes (refreshed while rendering)"""
-    put_file(f"jobs/{tag}/claim.json", json.dumps({"device": ME, "at": time.time()}).encode(), f"{tag} claimed by {ME}", update=True)
+def claim(tag, left=None):
+    """mark this shot as mine for the next few minutes (refreshed while rendering), with how many frames are still to do"""
+    put_file(f"jobs/{tag}/claim.json", json.dumps({"device": ME, "at": time.time(), "left": left}).encode(), f"{tag} claimed by {ME}", update=True)
+
+
+def other_claim(tag):
+    """the claim of another device that is still on this shot (or None)"""
+    b = branch_file(f"jobs/{tag}/claim.json")
+    if not b: return None
+    c = json.loads(b)
+    return c if c.get("device") != ME and time.time() - c.get("at", 0) < 1200 else None
 
 
 def claimed_by_other(tag):
-    b = branch_file(f"jobs/{tag}/claim.json")
-    if not b: return False
-    c = json.loads(b)
-    return c.get("device") != ME and time.time() - c.get("at", 0) < 1200   # 20 min, so a slow device (a laptop CPU at ~3 min a frame) keeps its shot
+    return other_claim(tag) is not None   # 20 min, so a slow device (a laptop CPU at ~3 min a frame) keeps its shot
 
 
 def taken_by_others(tag):
@@ -129,15 +134,30 @@ def take(tag, i):
 SKIP = {}   # shots whose last frames are all being rendered by other devices: look elsewhere until this time
 
 
+def video_of(tag):
+    """job-taca-t9-v1 -> taca: shots of one video share this name"""
+    parts = tag.split("-"); return parts[1] if len(parts) > 2 else tag
+
+
 def find_job():
-    """a shot nobody is on first; if every open shot has another device on it, help on that one (frames are shared, never done twice)"""
-    q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}'); helping = None
+    """finish one video before starting the next (Teeras, 31 Dec): take a shot of the first unfinished video that nobody
+    is on; if every open shot of that video already has a device, help on one of them (the helper works up from frame 0
+    while the first device works down from the end, so they meet in the middle). Only then move on to the next video."""
+    q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}'); order = []; open_by_video = {}
     for tag in q.get("queue", []):
         if tag in q.get("consumed", []) or SKIP.get(tag, 0) > time.time() or branch_file(f"jobs/{tag}/done.txt") is not None: continue
-        if claimed_by_other(tag):
-            helping = helping or tag; continue
-        return tag, False
-    return (helping, True) if helping else (None, False)
+        v = video_of(tag)
+        if v not in open_by_video: open_by_video[v] = []; order.append(v)
+        open_by_video[v].append(tag)
+    for v in order:
+        helping = []
+        for tag in open_by_video[v]:
+            c = other_claim(tag)
+            if c:
+                helping.append((c.get("left") or 0, tag)); continue
+            return tag, False
+        if helping: return max(helping)[1], True   # help on the shot with the most frames still to do
+    return None, False
 
 
 def cloud_done(tag):
@@ -260,7 +280,7 @@ while True:
             if not left:
                 if busy: SKIP[tag] = time.time() + 600   # the rest is in progress elsewhere: go and help on another shot
                 break
-            i = left[len(left) // 2] if helping else left[0]   # the first device works down from the end; a helper starts in the middle of what is left
+            i = left[-1] if helping else left[0]   # the first device works down from the end; a helper works up from frame 0, and they meet in the middle
             take(tag, i)
             if k > 0: load_job(path)   # a fresh copy of the scene for every frame: on this app, frames after the first one in a session showed spiky geometry
             out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
@@ -268,7 +288,7 @@ while True:
             if f"f{i:04d}.png" not in frames_there(tag):
                 put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
             os.remove(out); k += 1; say(f"{tag}: frame {i} done in {times[-1]:.1f} s and sent ({k} this session)")
-            if not helping: claim(tag)   # every frame (it used to be every 10, which let a slow device's claim run out)
+            if not helping: claim(tag, len(left) - 1)   # every frame (it used to be every 10, which let a slow device's claim run out)
             heartbeat()
             if branch_file(f"jobs/{tag}/done.txt") is not None: break   # stopped from my side
         names = frames_there(tag); skip = cloud_done(tag)
