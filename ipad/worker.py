@@ -271,6 +271,7 @@ def apply_state(stt):
 
 say(f"Worker started on {ME}. Keep this app open with the screen on; close it any time to stop.")
 idle = 0
+tag = None
 while True:
     try:
         tag, helping = find_job()
@@ -309,4 +310,7 @@ while True:
             try: os.remove(path)
             except Exception: pass
     except Exception as e:
-        say(f"Problem: {e!r}. Trying again in a minute."); time.sleep(60)
+        if isinstance(e, RuntimeError) and "Rendering" in str(e) and tag:   # this app cannot render this shot (e.g. a feature it lacks): leave it to the other devices
+            SKIP[tag] = time.time() + 12 * 3600; say(f"{tag}: this device can't render this shot, so it leaves it to the others and moves on.")
+        else:
+            say(f"Problem: {e!r}. Trying again in a minute."); time.sleep(60)
