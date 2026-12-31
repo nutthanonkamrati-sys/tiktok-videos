@@ -48,13 +48,22 @@ def frames_there(tag):
 
 
 def put_file(path, data, msg, update=False):
-    import base64
-    body = {"message": msg, "content": base64.b64encode(data).decode(), "branch": "ipad-jobs"}
-    if update:   # replacing a file needs its current version id
-        try: body["sha"] = call(f"{API}/contents/{path}?ref=ipad-jobs")["sha"]
+    """save a file on the jobs branch. Several devices save at once, so GitHub often answers 409 Conflict (the branch moved
+    under us) or 422 (the file's version changed): then wait a random 1-4 s, fetch the version again and retry, up to 8 times,
+    instead of dropping the frame and pausing a whole minute"""
+    import base64, random
+    for attempt in range(8):
+        body = {"message": msg, "content": base64.b64encode(data).decode(), "branch": "ipad-jobs"}
+        if update:   # replacing a file needs its current version id
+            try: body["sha"] = call(f"{API}/contents/{path}?ref=ipad-jobs")["sha"]
+            except urllib.error.HTTPError as e:
+                if e.code != 404: raise
+        try:
+            call(f"{API}/contents/{path}", data=json.dumps(body).encode(), method="PUT", ctype="application/json"); return
         except urllib.error.HTTPError as e:
-            if e.code != 404: raise
-    call(f"{API}/contents/{path}", data=json.dumps(body).encode(), method="PUT", ctype="application/json")
+            if e.code not in (409, 422) or attempt == 7: raise
+            if e.code == 422 and not update: update = True   # the file is already there (another device saved it): replace it
+            time.sleep(random.uniform(1, 4))
 
 
 import platform
