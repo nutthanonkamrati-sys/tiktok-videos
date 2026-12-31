@@ -191,12 +191,14 @@ def load_job(path):
         b = json.loads(tx["anim_brows"].as_string()); bsz = np.array(b["bsz"])
         J["brows"] = (np.array(b["bp0"]), np.repeat(np.arange(len(bsz)), bsz), {k: np.array(v) for k, v in b["keys"].items()})
     cp = bpy.context.preferences.addons["cycles"].preferences
-    try:
-        cp.compute_device_type = "METAL"; cp.refresh_devices()
-        for d in cp.devices: d.use = True
-        sc.cycles.device = "GPU"
-    except Exception:
-        sc.cycles.device = "CPU"
+    sc.cycles.device = "CPU"
+    for kind in ("METAL", "OPTIX", "CUDA"):   # iPad/iPhone: Metal; a cloud computer with an NVIDIA card (Colab, Kaggle): OptiX or CUDA
+        try:
+            cp.compute_device_type = kind; cp.refresh_devices()
+            if not any(d.type == kind for d in cp.devices): continue
+            for d in cp.devices: d.use = (d.type == kind)
+            sc.cycles.device = "GPU"; break
+        except Exception: continue
     sc.cycles.use_denoising = True; sc.cycles.samples = PRM.get("samples") or (J["shot"].get("samples", 8) if "samples" in J["shot"] else 8)
     im = sc.render.image_settings
     try: im.media_type = "IMAGE"
