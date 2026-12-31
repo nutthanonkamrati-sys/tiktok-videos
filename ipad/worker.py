@@ -67,7 +67,7 @@ def put_file(path, data, msg, update=False):
 
 
 import platform
-ME = platform.machine()   # e.g. iPad15,5 or iPhone18,2: each device takes a different shot
+ME = os.environ.get('AUTORENDER_DEVICE') or platform.machine()   # e.g. iPad15,5 or iPhone18,2; cloud computers set their own name (colab, kaggle)
 
 
 HB = [0]
