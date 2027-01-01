@@ -143,6 +143,9 @@ def take(tag, i):
 SKIP = {}   # shots whose last frames are all being rendered by other devices: look elsewhere until this time
 
 
+SMALL = ME.startswith(("iPad", "iPhone"))   # too little memory for the big outdoor shots (queue.json "heavy"): these devices leave them to the laptop and the cloud
+
+
 def video_of(tag):
     """job-taca-t9-v1 -> taca: shots of one video share this name"""
     parts = tag.split("-"); return parts[1] if len(parts) > 2 else tag
@@ -154,7 +157,7 @@ def find_job():
     while the first device works down from the end, so they meet in the middle). Only then move on to the next video."""
     q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}'); order = []; open_by_video = {}
     for tag in q.get("queue", []):
-        if tag in q.get("consumed", []) or SKIP.get(tag, 0) > time.time() or branch_file(f"jobs/{tag}/done.txt") is not None: continue
+        if tag in q.get("consumed", []) or SKIP.get(tag, 0) > time.time() or (SMALL and tag in q.get("heavy", [])) or branch_file(f"jobs/{tag}/done.txt") is not None: continue
         v = video_of(tag)
         if v not in open_by_video: open_by_video[v] = []; order.append(v)
         open_by_video[v].append(tag)
@@ -310,7 +313,7 @@ while True:
             try: os.remove(path)
             except Exception: pass
     except Exception as e:
-        if isinstance(e, RuntimeError) and "Rendering" in str(e) and tag:   # this app cannot render this shot (e.g. a feature it lacks): leave it to the other devices
+        if isinstance(e, RuntimeError) and ("Rendering" in str(e) or "memory" in str(e).lower()) and tag:   # this app cannot render this shot (e.g. a feature it lacks): leave it to the other devices
             SKIP[tag] = time.time() + 12 * 3600; say(f"{tag}: this device can't render this shot, so it leaves it to the others and moves on.")
         else:
             say(f"Problem: {e!r}. Trying again in a minute."); time.sleep(60)
