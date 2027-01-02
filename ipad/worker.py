@@ -140,10 +140,48 @@ def take(tag, i):
     put_file(f"jobs/{tag}/taking/{ME}.json", json.dumps({"device": ME, "f": i, "at": time.time()}).encode(), f"{tag} {ME} on frame {i}", update=True)
 
 
+HV = os.path.join(D, "heavy.json")   # can this iPad do the heavy shots? untested -> trying -> ok, or no (also when the app was closed while trying)
+
+
+def heavy_busy(on):
+    """a note that a heavy frame is being rendered; still there at the next start = the app was closed in the middle of it"""
+    try: d = json.load(open(HV))
+    except Exception: d = {}
+    d["busy"] = on
+    with open(HV, "w") as f: f.write(json.dumps(d))
+
+
+def heavy_state(new=None):
+    if new is not None:
+        try: d = json.load(open(HV))
+        except Exception: d = {}
+        d["state"] = new
+        with open(HV, "w") as f: f.write(json.dumps(d))
+        return new
+    try: return json.load(open(HV))["state"]
+    except Exception: return "untested"
+
+
 SKIP = {}   # shots whose last frames are all being rendered by other devices: look elsewhere until this time
 
 
 SMALL = ME.startswith(("iPad", "iPhone"))   # too little memory for the big outdoor shots (queue.json "heavy"): these devices leave them to the laptop and the cloud
+
+
+HEAVY = set()
+WIDE = [False]
+
+
+def render_frame(tag):
+    """render; on the iPad, when Cycles says it is out of memory, give it the larger share the app itself uses after such an error
+    (Blender Local starts with 384 MB on an 8 GB iPad and its Render panel then goes to a quarter of the app's memory) and try once more"""
+    try: bpy.ops.render.render(write_still=True, scene=J["sc"].name); return
+    except RuntimeError as e:
+        k = "CYCLES_METAL_WORKING_SET_PERCENT"; was = os.environ.get(k)
+        if not SMALL or WIDE[0] or "memory" not in str(e).lower() or not was: raise
+        now = str(max(2, min(40, round(int(was) * 3.3)))); os.environ[k] = now; WIDE[0] = True
+        say(f"{tag}: needs more memory than the first {was}%, trying again with {now}%")
+    bpy.ops.render.render(write_still=True, scene=J["sc"].name)
 
 
 def video_of(tag):
@@ -157,13 +195,20 @@ def find_job():
     while the first device works down from the end, so they meet in the middle). Only then move on to the next video."""
     q = json.loads(branch_file("jobs/queue.json") or '{"queue": []}'); order = []; open_by_video = {}
     for tag in q.get("queue", []):
-        if tag in q.get("consumed", []) or SKIP.get(tag, 0) > time.time() or (SMALL and tag in q.get("heavy", [])) or branch_file(f"jobs/{tag}/done.txt") is not None: continue
+        if tag in q.get("consumed", []) or SKIP.get(tag, 0) > time.time() or (SMALL and tag in q.get("heavy", []) and heavy_state() == "no") or branch_file(f"jobs/{tag}/done.txt") is not None: continue
         v = video_of(tag)
         if v not in open_by_video: open_by_video[v] = []; order.append(v)
         open_by_video[v].append(tag)
+    HEAVY.clear(); HEAVY.update(q.get("heavy", []))
+    if SMALL and heavy_state() == "untested":   # try one frame of a heavy shot first, while somebody is there to see it
+        for v in order:
+            for tag in open_by_video[v]:
+                if tag in HEAVY: return tag, True
     for v in order:
         helping = []
+        if SMALL: open_by_video[v].sort(key=lambda t: t in HEAVY)
         for tag in open_by_video[v]:
+            if SMALL and tag in HEAVY: helping.append((0, tag)); continue   # the laptop's shots: only help, from frame 0 up
             c = other_claim(tag)
             if c:
                 helping.append((c.get("left") or 0, tag)); continue
@@ -273,6 +318,14 @@ def apply_state(stt):
 
 
 say(f"Worker started on {ME}. Keep this app open with the screen on; close it any time to stop.")
+if SMALL:
+    try: hd = json.load(open(HV))
+    except Exception: hd = {}
+    if hd.get("busy") and hd.get("state") != "no":
+        hd["closed"] = hd.get("closed", 0) + 1; hd["busy"] = False
+        if hd["closed"] >= 2: hd["state"] = "no"; say("The app was closed twice during a heavy shot, so this iPad leaves those to the laptop.")
+        elif hd.get("state") == "trying": hd["state"] = "untested"
+        with open(HV, "w") as f: f.write(json.dumps(hd))
 if SMALL:   # Blender Local freezes (and iPadOS closes it) when a script runs on the main thread: say which one this is
     try:
         import ctypes
@@ -305,13 +358,21 @@ while True:
             take(tag, i)
             if k > 0: load_job(path)   # a fresh copy of the scene for every frame: on this app, frames after the first one in a session showed spiky geometry
             out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
-            t = time.time(); bpy.ops.render.render(write_still=True, scene=J["sc"].name); times.append(time.time() - t)
+            testing = SMALL and tag in HEAVY and heavy_state() == "untested"
+            if testing: heavy_state("trying"); say(f"{tag}: testing if this iPad can do the heavy shots ...")
+            hv = SMALL and tag in HEAVY
+            if hv: heavy_busy(True)
+            try: t = time.time(); render_frame(tag); times.append(time.time() - t)
+            finally:
+                if hv: heavy_busy(False)
+            if testing: heavy_state("ok"); say("HEAVY SHOTS WORK on this iPad.")
             if f"f{i:04d}.png" not in frames_there(tag):
                 put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
             os.remove(out); k += 1; say(f"{tag}: frame {i} done in {times[-1]:.1f} s and sent ({k} this session)")
             if not helping: claim(tag, len(left) - 1)   # every frame (it used to be every 10, which let a slow device's claim run out)
             heartbeat()
             if branch_file(f"jobs/{tag}/done.txt") is not None: break   # stopped from my side
+            if testing: break   # one frame is enough to know; back to the normal order
         names = frames_there(tag); skip = cloud_done(tag)
         if all(f"f{i:04d}.png" in names or i in skip for i in range(n)):
             put_file(f"jobs/{tag}/done.txt", json.dumps({"seconds": [round(x, 2) for x in times]}).encode(), f"{tag} done")
@@ -320,6 +381,7 @@ while True:
             except Exception: pass
     except Exception as e:
         if isinstance(e, RuntimeError) and ("Rendering" in str(e) or "memory" in str(e).lower()) and tag:   # this app cannot render this shot (e.g. a feature it lacks): leave it to the other devices
-            SKIP[tag] = time.time() + 12 * 3600; say(f"{tag}: this device can't render this shot, so it leaves it to the others and moves on.")
+            SKIP[tag] = time.time() + 12 * 3600; say(f"{tag}: this device can't render this shot, so it leaves it to the others and moves on. ({str(e).strip()[:110]})")
+            if SMALL and tag in HEAVY and heavy_state() == "trying": heavy_state("no")
         else:
             say(f"Problem: {e!r}. Trying again in a minute."); time.sleep(60)
