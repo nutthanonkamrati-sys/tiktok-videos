@@ -229,6 +229,29 @@ PRM = {}   # extra settings for a job (jobs/<tag>/params.json): {"from": another
 def O(n): return J["obj"].get(n)
 
 
+BEST = {"kind": None, "log": [], "done": False}   # older NVIDIA cards (GTX): which of the two ways to render is faster here? measured once at the start
+
+
+def gpu_kind(kind):
+    """use this way of rendering (OPTIX or CUDA) from the next frame on"""
+    cp = bpy.context.preferences.addons["cycles"].preferences; cp.compute_device_type = kind; cp.refresh_devices(); hit = False
+    for d in cp.devices: d.use = (d.type == kind); hit = hit or d.use
+    return hit
+
+
+def try_ways(tag, sec):
+    """GTX cards have no ray tracing cores, so OptiX is not always the fastest: 2 frames with OptiX, 2 with CUDA, then keep the faster one"""
+    if BEST["done"]: return
+    try:
+        cp = bpy.context.preferences.addons["cycles"].preferences; names = [d.name for d in cp.devices if d.use]
+        if SMALL or not names or not any("GTX" in n for n in names) or cp.compute_device_type not in ("OPTIX", "CUDA"): BEST["done"] = True; return
+        BEST["log"].append(sec); k = len(BEST["log"])
+        if k == 2 and not gpu_kind("CUDA"): gpu_kind("OPTIX"); BEST["done"] = True
+        elif k == 4:
+            a, b = BEST["log"][1], BEST["log"][3]; BEST["kind"] = "OPTIX" if a <= b else "CUDA"; gpu_kind(BEST["kind"]); BEST["done"] = True; say(f"{names[0]}: OptiX {a:.1f} s, CUDA {b:.1f} s a frame, so it uses {BEST['kind']}.")
+    except Exception as e: BEST["done"] = True; print("could not compare OptiX and CUDA:", e)
+
+
 def load_job(path):
     old = J.get("sc")
     if old is not None:
@@ -249,7 +272,7 @@ def load_job(path):
         J["brows"] = (np.array(b["bp0"]), np.repeat(np.arange(len(bsz)), bsz), {k: np.array(v) for k, v in b["keys"].items()})
     cp = bpy.context.preferences.addons["cycles"].preferences
     sc.cycles.device = "CPU"
-    for kind in ("METAL", "OPTIX", "CUDA"):   # iPad/iPhone: Metal; a cloud computer with an NVIDIA card (Colab, Kaggle): OptiX or CUDA
+    for kind in ((BEST["kind"],) if BEST["kind"] else ()) + ("METAL", "OPTIX", "CUDA"):   # iPad/iPhone: Metal; a cloud computer with an NVIDIA card (Colab, Kaggle): OptiX or CUDA
         try:
             cp.compute_device_type = kind; cp.refresh_devices()
             if not any(d.type == kind for d in cp.devices): continue
@@ -380,6 +403,7 @@ def fast_shot(tag, path, helping):
         while i is not None:
             nxt = EX.submit(pick, i); out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
             t = time.time(); render_frame(tag); times.append(time.time() - t); mine.add(i)
+            try_ways(tag, times[-1])
             jobs.append(EX.submit(send, i, out, times[-1], n - len(mine)))
             for f in [f for f in jobs if f.done()]: jobs.remove(f); f.result()   # a frame that could not be sent is an error here, and is done again later
             i, busy = nxt.result()
