@@ -127,7 +127,7 @@ def taken_by_others(tag):
         if e.code == 404: return out
         raise
     for x in items:
-        if x["name"] == f"{ME}.json": continue
+        if x["name"] in (f"{ME}.json", f"{ME}-b.json"): continue
         b = branch_file(f"jobs/{tag}/taking/{x['name']}")
         try: c = json.loads(b) if b else {}
         except Exception: c = {}
@@ -135,9 +135,9 @@ def taken_by_others(tag):
     return out
 
 
-def take(tag, i):
+def take(tag, i, slot=""):
     """tell the other devices which frame this one is rendering now, so nobody starts the same frame"""
-    put_file(f"jobs/{tag}/taking/{ME}.json", json.dumps({"device": ME, "f": i, "at": time.time()}).encode(), f"{tag} {ME} on frame {i}", update=True)
+    put_file(f"jobs/{tag}/taking/{ME}{slot}.json", json.dumps({"device": ME, "f": i, "at": time.time()}).encode(), f"{tag} {ME} on frame {i}", update=True)
 
 
 HV = os.path.join(D, "heavy.json")   # can this iPad do the heavy shots? untested -> trying -> ok, or no (also when the app was closed while trying)
@@ -317,6 +317,12 @@ def apply_state(stt):
     for vl in sc.view_layers: vl.update()
 
 
+LOCK = None
+if not SMALL:   # a laptop: only one render window at a time (two windows made the same frames and deleted each other's files)
+    import socket
+    try: LOCK = socket.socket(socket.AF_INET, socket.SOCK_STREAM); LOCK.bind(("127.0.0.1", 47631)); LOCK.listen(1)
+    except OSError:
+        print("\nALREADY RENDERING in another window on this computer. You can close this one.\n", flush=True); time.sleep(3); os._exit(0)
 say(f"Worker started on {ME}. Keep this app open with the screen on; close it any time to stop.")
 if SMALL:
     try: hd = json.load(open(HV))
@@ -332,6 +338,39 @@ if SMALL:   # Blender Local freezes (and iPadOS closes it) when a script runs on
         on_main = bool(ctypes.CDLL(None).pthread_main_np())
         say("SETTING IS OFF: in Scripting > Options turn ON 'Run Scripts Off the Main Thread', then run this again." if on_main else "SETTING IS ON: good, the app stays awake while it renders.")
     except Exception as e: say(f"could not check the setting: {e!r}")
+
+
+def fast_shot(tag, path, helping):
+    """laptops and cloud computers: the scene stays loaded between frames, and the last frame is sent while the next one renders
+    (pictures are identical to the one-by-one way; tested 2 Jan 2027). Returns the render times."""
+    from concurrent.futures import ThreadPoolExecutor
+    n = len(J["states"]); times = []; mine = set(); J["sc"].render.use_persistent_data = True; jobs = []; count = [0]; turn = [0]
+    def pick(now=None):
+        names = frames_there(tag); skip = cloud_done(tag); busy = taken_by_others(tag)
+        left = [i for i in range(n - 1, -1, -1) if f"f{i:04d}.png" not in names and i not in skip and i not in busy and i not in mine and i != now]
+        if not left: return None, bool(busy)
+        i = left[-1] if helping else left[0]; turn[0] += 1; take(tag, i, "-b" if turn[0] % 2 else ""); return i, bool(busy)   # two notes in turn: the frame being rendered and the next one
+    def send(i, out, sec, left):
+        put_file(f"jobs/{tag}/frames/f{i:04d}.png", open(out, "rb").read(), f"{tag} frame {i}")
+        try: os.remove(out)
+        except OSError: pass
+        count[0] += 1; say(f"{tag}: frame {i} done in {sec:.1f} s and sent ({count[0]} this session)")
+        if not helping: claim(tag, left)
+        heartbeat()
+    with ThreadPoolExecutor(1) as EX:   # one helper, so everything is sent in order
+        i, busy = pick()
+        while i is not None:
+            nxt = EX.submit(pick, i); out = os.path.join(D, f"{tag}_f{i:04d}.png"); apply_state(J["states"][i]); J["sc"].render.filepath = out
+            t = time.time(); render_frame(tag); times.append(time.time() - t); mine.add(i)
+            jobs.append(EX.submit(send, i, out, times[-1], n - len(mine)))
+            for f in [f for f in jobs if f.done()]: jobs.remove(f); f.result()   # a frame that could not be sent is an error here, and is done again later
+            i, busy = nxt.result()
+            if branch_file(f"jobs/{tag}/done.txt") is not None: break   # stopped from my side
+        for f in jobs: f.result()
+    if busy: SKIP[tag] = time.time() + 600   # the rest is in progress elsewhere: go and help on another shot
+    return times
+
+
 idle = 0
 tag = None
 while True:
@@ -348,7 +387,8 @@ while True:
         if not helping: claim(tag)
         load_job(path); n = len(J["states"]); times = []; k = 0
         say(f"{tag}: {n} frames, rendering on the {J['sc'].cycles.device}" + (" (helping another device)" if helping else ""))
-        while True:
+        if not SMALL: times = fast_shot(tag, path, helping)
+        while SMALL:
             names = frames_there(tag); skip = cloud_done(tag); busy = taken_by_others(tag)   # fresh every frame, so no frame is rendered twice by two devices
             left = [i for i in range(n - 1, -1, -1) if f"f{i:04d}.png" not in names and i not in skip and i not in busy]
             if not left:
@@ -383,5 +423,7 @@ while True:
         if isinstance(e, RuntimeError) and ("Rendering" in str(e) or "memory" in str(e).lower()) and tag:   # this app cannot render this shot (e.g. a feature it lacks): leave it to the other devices
             SKIP[tag] = time.time() + 12 * 3600; say(f"{tag}: this device can't render this shot, so it leaves it to the others and moves on. ({str(e).strip()[:110]})")
             if SMALL and tag in HEAVY and heavy_state() == "trying": heavy_state("no")
+        elif not SMALL and "context" in str(e).lower() and ("CUDA" in str(e) or "OptiX" in str(e)):   # the graphics card was taken away (a game, sleep, a driver restart)
+            say("The graphics card is busy or was restarted (a game?). Starting again in 2 minutes."); heartbeat(True); time.sleep(120); os._exit(75)   # the start file opens it again
         else:
             say(f"Problem: {e!r}. Trying again in a minute."); time.sleep(60)
