@@ -340,6 +340,24 @@ if SMALL:   # Blender Local freezes (and iPadOS closes it) when a script runs on
     except Exception as e: say(f"could not check the setting: {e!r}")
 
 
+if os.name == "nt":   # Windows: keep the laptop awake while this runs, no freeze when somebody clicks in the window, and note why the window closed
+    try:
+        import ctypes
+        K32 = ctypes.windll.kernel32; WHY = os.path.join(D, "closed.txt")
+        if os.path.exists(WHY): say("Last time: " + open(WHY).read().strip()); os.remove(WHY)
+        else: say("Last time: no note of a normal close (first start, a crash, or the power went off).")
+        K32.SetThreadExecutionState(0x80000000 | 0x00000001)   # no sleep while rendering; the screen may still turn off; ends with this program
+        K32.GetStdHandle.restype = ctypes.c_void_p; h_ = ctypes.c_void_p(K32.GetStdHandle(-10)); m_ = ctypes.c_uint(0)
+        if K32.GetConsoleMode(h_, ctypes.byref(m_)): K32.SetConsoleMode(h_, (m_.value | 0x80) & ~0x40)
+        def _closing(kind):
+            try:
+                with open(WHY, "w") as f: f.write(time.strftime("%H:%M:%S ") + {0: "stopped with Ctrl+C", 1: "stopped with Ctrl+Break", 2: "the window was closed (X, or something closed it)", 5: "Windows signed out", 6: "Windows shut down or restarted"}.get(kind, str(kind)))
+            except Exception: pass
+            return 0
+        CLOSING = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)(_closing); K32.SetConsoleCtrlHandler(CLOSING, 1)
+    except Exception as e: print("window notes are off:", e)
+
+
 def fast_shot(tag, path, helping):
     """laptops and cloud computers: the scene stays loaded between frames, and the last frame is sent while the next one renders
     (pictures are identical to the one-by-one way; tested 2 Jan 2027). Returns the render times."""
