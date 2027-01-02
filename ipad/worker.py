@@ -273,6 +273,12 @@ def apply_state(stt):
 
 
 say(f"Worker started on {ME}. Keep this app open with the screen on; close it any time to stop.")
+if SMALL:   # Blender Local freezes (and iPadOS closes it) when a script runs on the main thread: say which one this is
+    try:
+        import ctypes
+        on_main = bool(ctypes.CDLL(None).pthread_main_np())
+        say("SETTING IS OFF: in Scripting > Options turn ON 'Run Scripts Off the Main Thread', then run this again." if on_main else "SETTING IS ON: good, the app stays awake while it renders.")
+    except Exception as e: say(f"could not check the setting: {e!r}")
 idle = 0
 tag = None
 while True:
